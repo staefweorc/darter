@@ -4,6 +4,8 @@
 
 A dart/flutter skeleton for wrapping an HTTP API: you describe each endpoint as a typed value, and a client turns that description into a request, sends it through a transport you supply, and decodes the response. (just like [aphid](https://github.com/Smiduweorc/Aphid-template), but dart)
 
+Note: there will be no [dung-beetle](https://github.com/Smiduweorc/dung-beetle-template) equivalent for this template as there are already a bunch of API parsers and builders that already exist. Should there be a template that Smiwduweorc will use it will be a generic one that will use `swagger_parser` or `build_runner`.
+
 Darter is not a package you depend on. It is a template you copy, rename,
 and fill with your own API's endpoints; the result is your package. The
 `pubspec.yaml` says `publish_to: none` so the template itself cannot be
