@@ -1,7 +1,7 @@
-# pub reads .pubignore instead of .gitignore when it exists, so the build
-# output from .gitignore is repeated here.
+# pub reads .pubignore instead of .gitignore when it exists, so the ignores
+# from .gitignore are repeated here.
 .dart_tool/
-build/
+pubspec.lock
 /doc/api/
 /internal
 /tool

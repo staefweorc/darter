@@ -9,7 +9,7 @@ pre-commit:
       run: dart format --output=none --set-exit-if-changed {staged_files}
     analyze:
       glob: "*.dart"
-      run: flutter analyze --no-pub
+      run: dart analyze --fatal-infos
 
 commit-msg:
   commands:

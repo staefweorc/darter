@@ -19,8 +19,9 @@ A clear and concise description of what you expected to happen.
 **Environment (please complete the following information):**
 
 - OS: [e.g. Ubuntu 24.04, Windows 11, macOS 15]
-- Flutter version (`flutter --version`): [e.g. 3.47.5]
-- Target platform: [e.g. Android 15, iOS 18]
+- Dart version (`dart --version`): [e.g. 3.13.4]
+- Platform: [e.g. Dart VM, Flutter on Android 15, web in Chrome 140]
+- `http` version (from `pubspec.lock`): [e.g. 1.6.0]
 - Package version: [e.g. 1.0.0]
 
 **Additional context**
