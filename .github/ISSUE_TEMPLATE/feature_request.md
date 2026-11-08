@@ -3,14 +3,10 @@ name: Feature request
 about: Suggest an idea for this project
 ---
 
-**Is your feature request related to a problem? Please describe.**
-A clear and concise description of what the problem is. Ex. I'm always frustrated when [...]
+- What you are trying to do with your wrapper
+- The API feature or endpoint shape the template does not handle, with an
+  example request and response
+- What you do now to work around it
 
-**Describe the solution you'd like**
-A clear and concise description of what you want to happen.
-
-**Describe alternatives you've considered**
-A clear and concise description of any alternative solutions or features you've considered.
-
-**Additional context**
-Add any other context or screenshots about the feature request here.
+Retries, caching, logging and validation are not part of the template;
+see "Not included" in the README.

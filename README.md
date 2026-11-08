@@ -4,7 +4,7 @@
 
 A dart/flutter skeleton for wrapping an HTTP API: you describe each endpoint as a typed value, and a client turns that description into a request, sends it through a transport you supply, and decodes the response. (just like [aphid](https://github.com/Smiduweorc/Aphid-template), but dart)
 
-Note: there will be no [dung-beetle](https://github.com/Smiduweorc/dung-beetle-template) equivalent for this template as there are already a bunch of API parsers and builders that already exist. Should there be a template that Smiwduweorc will use it will be a generic one that will use `swagger_parser` or `build_runner`.
+Note: there will be no [dung-beetle](https://github.com/Smiduweorc/dung-beetle-template) equivalent for this template as there are already a bunch of API parsers and builders that already exist. Should there be a template that Smiduweorc will use it will be a generic one that will use `swagger_parser` or `build_runner`.
 
 Darter is not a package you depend on. It is a template you copy, rename,
 and fill with your own API's endpoints; the result is your package. The
@@ -13,13 +13,12 @@ published by accident.
 
 What you get is a pure Dart package with one runtime dependency,
 [`package:http`](https://pub.dev/packages/http), so the wrapper you build runs
-in a Flutter app, on the Dart VM and on the web. Importing it does nothing: no
-connection, no environment read, no output.
+in a Flutter app, on the Dart VM and on the web. Importing it opens no
+connection, reads no environment and prints nothing.
 
 ## Starting a wrapper from this template
 
-Requires Dart 3.13 or later, plus `lefthook` and `git-cliff` on your `PATH`
-(both are single binaries, available from most package managers).
+Requires Dart 3.13 or later, plus `lefthook` and `git-cliff` on your `PATH`.
 
 1. Copy this directory, then run `git init`, `lefthook install` and
    `dart pub get`.
@@ -34,46 +33,34 @@ Requires Dart 3.13 or later, plus `lefthook` and `git-cliff` on your `PATH`
    `pubspec.yaml`. If it stays private (a path or git dependency of your own
    apps), keep it.
 
-## The boundary
+## Not included
 
-**This layer describes an API and reports what happened. It does not decide
-what to do about it.**
+The wrapper builds the request, sends it once through the caller's
+`http.Client`, and reports what came back. Everything else is left to the
+consumer:
 
-Hold to this even when a consumer asks for the convenience. Once a wrapper
-makes policy decisions, every consumer inherits the policy and none of them
-can replace it.
+- Retries and backoff. Use `RetryClient` from `package:http/retry.dart` or
+  another `http.BaseClient` wrapper (see
+  [Where the excluded behaviour goes](#where-the-excluded-behaviour-goes)).
+- Caching and request deduplication. Use an `http.BaseClient` wrapper or the
+  data layer above the wrapper.
+- Circuit breakers and rate limiting. Their state is process-wide, so they
+  belong in an `http.BaseClient` wrapper shared with the rest of the process.
+- Pooling, proxies, TLS and timeouts. They come from the `http.Client` the
+  consumer passes (`IOClient`, `BrowserClient`, `cupertino_http`,
+  `cronet_http`); per-call cancellation is the `abortTrigger` argument.
+- Input validation. The API already checks its inputs; the types say what it
+  accepts.
+- Logging and metrics. Use an `http.BaseClient` wrapper, which sees every
+  request and response.
+- Reading configuration from the environment. `Platform.environment` does not
+  exist on the web; the consumer passes the base URL and headers to the
+  constructor.
+- Closing the `http.Client`. The caller made it and may share it.
 
-### What this layer owns
-
-- The URL: joining paths onto a base, escaping path parameters, serialising
-  query values, and translating Dart parameter names into the API's wire
-  names.
-- The request: method, headers, body, and which of them belong to the client,
-  the endpoint, or the call.
-- The types: one model class per request and response shape the API
-  documents, and the `fromJson` that reads it.
-- The failures: turning a client exception, a non-2xx status, or an unreadable
-  body into one of three exported exception types carrying what the caller
-  needs to react.
-- Sending the request exactly once, through the caller's `http.Client`.
-
-### What this layer never does
-
-| Excluded | Why | Where it goes |
-| --- | --- | --- |
-| Retries, backoff, jitter | Whether a failed call may be repeated depends on whether the caller's operation is idempotent and how long it can wait. This package can see neither. A retry hidden in a wrapper also turns one logged call into several. | `RetryClient` from `package:http/retry.dart`, another `http.BaseClient` wrapper, or the caller's own control flow. |
-| Response caching, request deduplication | Freshness requirements belong to the consumer. A cache here would be a second source of truth that no consumer can inspect, invalidate, or share with their other data. | An `http.BaseClient` wrapper, or the data layer above the wrapper. |
-| Circuit breakers, rate limiting | These are process-wide policies with state that outlives any one client. Scoping them to a wrapper instance gets the scope wrong. | An `http.BaseClient` wrapper sharing state with the rest of the process. |
-| The network stack: pooling, proxies, TLS, timeouts | Choosing an implementation or a deadline is a deployment decision, and pinning one here makes the package wrong for some runtime. | The `http.Client` the consumer passes: `IOClient`, `BrowserClient`, `cupertino_http`, `cronet_http`. Per-call cancellation is the `abortTrigger` argument. |
-| Validating inputs | A wrapper that rejects arguments duplicates a check the API already performs and then disagrees with it as the API changes. The types say what the API accepts; sending it is how you find out. | The caller, or a layer above this one. |
-| Logging, metrics, progress output | A library that writes to stdout has taken something that belongs to the application. | An `http.BaseClient` wrapper, which sees every request and response. |
-| Reading configuration from the environment | `Platform.environment` does not exist on the web, and an import that reads it is untestable without mutating globals. | The consumer, who passes a base URL and headers to the constructor. |
-| Closing the `http.Client` | The caller made it, and may share it with other wrappers. | The caller, once, when they are done with every wrapper using it. |
-
-One row reads differently from aphid's. TypeScript can assert a JSON value is
-a type without looking at it; Dart cannot, because `fromJson` builds a real
-object and every field it reads is checked. So a response of the wrong shape
-is a `DecodeException` here, not a value that lies about its type.
+Unlike aphid, a response of the wrong shape is an error: Dart's `fromJson`
+builds a real object and checks every field it reads, so a mismatch is a
+`DecodeException`.
 
 ## What using your wrapper looks like
 
@@ -143,27 +130,26 @@ classes for one part of the API and one top-level function per endpoint. The
 functions return operations and perform no I/O, so their tests assert on
 values.
 
-- **Request parameters** are Dart named parameters, mapped to the API's wire
+- Request parameters are Dart named parameters, mapped to the API's wire
   names in `query` or the body (`perPage` becomes `per_page`). A `null` query
   value is left out, so optional filters need no `if`.
-- **Response models** are `final class`es with a `fromJson` factory that
+- Response models are `final class`es with a `fromJson` factory that
   matches the payload with a map pattern. A missing field or a wrong type falls
   through to `throw FormatException`, and the client reports it as a
   `DecodeException` carrying the raw body. Fields are renamed to
   lowerCamelCase, because `fromJson` is a mapping you are writing anyway.
-- **Use `readJson(response)`**, not `jsonDecode(response.body)`. For any
+- Use `readJson(response)`, not `jsonDecode(response.body)`. For any
   content type other than `application/json` without a charset,
   `response.body` decodes as Latin-1 and garbles every non-ASCII character;
   `readJson` decodes the bytes as UTF-8, which RFC 8259 requires of JSON.
-- **A JSON body** is `jsonEncode(...)` plus
+- A JSON body is `jsonEncode(...)` plus
   `headers: {"content-type": "application/json"}`. A `Map<String, String>`
   body is sent as form fields, a `List<int>` as raw bytes.
-- **An endpoint with no response body** is an `Operation<void>` with
+- An endpoint with no response body is an `Operation<void>` with
   `decode: (_) {}`.
 
 With dozens of models, `json_serializable` can generate the `fromJson`
-factories. This template has no code generation, so every line of it can be
-read.
+factories. This template has no code generation.
 
 ### Exceptions
 
@@ -179,8 +165,8 @@ a `switch` over the three subtypes is exhaustive:
 Each wrapping exception is thrown with the stack trace of its `cause`, so the
 trace points at where the failure happened.
 
-These are `Exception`s, meant to be caught. Two things are deliberately not
-wrapped, because in Dart an `Error` means a bug:
+These are `Exception`s, meant to be caught. In Dart an `Error` means a bug, so
+two things are not wrapped:
 
 - An `Error` thrown by the `http.Client` (a bug in a client wrapper) passes
   through unchanged.
@@ -207,10 +193,9 @@ await api.request(op, abortTrigger: Future.delayed(const Duration(seconds: 10)))
 
 ### Where the excluded behaviour goes
 
-`ApiClient` calls `httpClient.send` exactly once per `request`. Everything
-this package excludes goes in an `http.Client` wrapped around another one,
-where it applies to every call and stays under the consumer's control.
-`package:http` ships a retrying one:
+`ApiClient` calls `httpClient.send` once per `request`. Retries, caching,
+logging and the rest go in an `http.Client` that wraps another one, so they
+apply to every call. `package:http` ships a retrying one:
 
 ```dart
 import "package:http/retry.dart";
@@ -226,88 +211,27 @@ final api = ApiClient(
 the client's `headers`; a credential that has to be refreshed belongs in an
 `http.BaseClient` wrapper that sets the header on each `send`.
 
-## Commands
-
-| Command | What it does |
-| --- | --- |
-| `dart pub get` | Resolve dependencies. |
-| `dart analyze --fatal-infos` | Run the analyzer and lints; any finding fails. |
-| `dart format .` | Format all Dart files. |
-| `dart test` | Run the test suite on the VM. |
-| `dart test -p chrome` | Run it compiled to JavaScript, in Chrome. |
-| `dart run example/example.dart` | Run the example. |
-| `dart doc` | Generate HTML API docs into `doc/api/`. |
-| `dart pub publish --dry-run` | Show what would be uploaded and validate it (once `publish_to: none` is gone). |
-| `git-cliff -o CHANGELOG.md` | Regenerate `CHANGELOG.md` from the commit history. |
-
 ## Tooling
 
-- **Public surface**: `lib/darter.dart` is the only entry point and exports
-  named symbols from `lib/src/` with `show`, so adding a public name is a
-  deliberate edit to that file. Anything not shown is private to the package.
-- **Analysis**: `package:lints` recommended set plus strict casts, strict
-  inference, strict raw types, double quotes, a doc comment on every public
-  member, `only_throw_errors`, and `comment_references` so a `[link]` in a doc
-  comment must resolve.
-- **Formatting**: `dart format`. It always indents with two spaces and has no
-  option for tabs, so this repo does not use tabs.
-- **Testing**: `package:test`, with `MockClient` from `package:http/testing.dart`
-  as the stub transport. Tests import `package:darter/darter.dart`, the same
-  import a consumer uses.
-- **API docs**: `dart doc` writes HTML to `doc/api/`, published to GitHub
-  Pages by `.github/workflows/pages.yml`. `dartdoc_options.yaml` turns an
-  unresolved doc reference into an error.
-- **Conventional Commits**: `tool/check-commit-msg.sh` accepts the same types
-  as `@commitlint/config-conventional`, without needing Node, and
-  [git-cliff](https://git-cliff.org) turns the history into `CHANGELOG.md`.
-- **Git hooks**: [lefthook](https://lefthook.dev) checks formatting and runs
-  the analyzer before a commit, and checks the commit message.
-- **CI**: formatting, analysis, tests and the example on Linux, macOS and
-  Windows, against the SDK floor in `pubspec.yaml` and the latest stable, plus
-  the tests in Chrome on Linux.
-- **Dependabot**: daily pub and GitHub Actions update PRs.
+`lib/darter.dart` is the only entry point and exports from `lib/src/` with
+`show`; anything not shown is private. Lints are `package:lints` recommended
+plus the strict modes and rules in `analysis_options.yaml`. `dart format`
+cannot indent with tabs, so the repo uses spaces. Tests use `MockClient` from
+`package:http/testing.dart` and import `package:darter/darter.dart`, as a
+consumer does. `dart doc` output in `doc/api/` is published to GitHub Pages by
+`.github/workflows/pages.yml`.
 
-## Project layout
-
-```text
-.
-|-- lib/
-|   |-- darter.dart              # public entry point, re-exports from src/
-|   `-- src/
-|       |-- client.dart          # ApiClient
-|       |-- operation.dart       # Operation, HttpMethod
-|       |-- errors.dart          # ApiException and its three subtypes
-|       |-- decode.dart          # readJson
-|       |-- url.dart             # internal URL and query building
-|       `-- resources/
-|           `-- example.dart     # one worked resource; copy it, then delete it
-|-- test/                        # *_test.dart, run with dart test
-|-- example/example.dart         # runnable, against a canned response
-|-- tool/check-commit-msg.sh     # Conventional Commits check
-|-- analysis_options.yaml
-|-- dartdoc_options.yaml
-|-- pubspec.yaml
-|-- CHANGELOG.md                 # generated by git-cliff
-|-- cliff.toml
-|-- lefthook.yml
-|-- release.sh                   # version bump + changelog + annotated tag
-|-- .pubignore                   # what dart pub publish leaves out
-|-- .vscode/
-`-- .github/
-    |-- ISSUE_TEMPLATE/
-    |-- workflows/ci.yml
-    |-- workflows/pages.yml
-    `-- dependabot.yml
-```
+The lefthook pre-commit hook checks formatting and runs the analyzer;
+the commit-msg hook runs `tool/check-commit-msg.sh`, which accepts the
+`@commitlint/config-conventional` types without Node. CI runs formatting,
+analysis, tests and the example on Linux, macOS and Windows against Dart
+3.13.0 and the latest stable, plus the tests in Chrome on Linux.
 
 ## Releasing your wrapper
 
-Publishing is manual, so there is no publish workflow. For a wrapper going to
-pub.dev (with `publish_to: none` removed), `.pubignore` keeps the tooling (`.github/`, `tool/`, hooks, release and
-changelog config) out of the upload; `dart pub publish --dry-run` lists
-exactly what would be sent.
-
-To cut a release, `./release.sh v[X.Y.Z]` sets `version` in `pubspec.yaml`,
+For a wrapper going to pub.dev, `.pubignore` keeps the tooling (`.github/`,
+`tool/`, hooks, release and changelog config) out of the upload. To cut a
+release, `./release.sh v[X.Y.Z]` sets `version` in `pubspec.yaml`,
 regenerates `CHANGELOG.md`, commits, and creates an annotated tag. Then:
 
 ```sh
