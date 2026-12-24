@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 #
-# Bumps the version in pubspec.yaml, regenerates CHANGELOG.md from the commit
-# history, commits, and creates an annotated tag whose message is the changelog
-# for the new version.
+# Runs lint and tests, bumps the version in pubspec.yaml, regenerates CHANGELOG.md
+# from the commit history, commits, and creates an annotated tag whose message
+# is the changelog for the new version.
 #
 # Usage: ./release.sh v[X.Y.Z]
 #   e.g. ./release.sh v1.2.0
 #
+# Env: RELEASE_BRANCH    branch releases must be cut from (default: master)
+#
 # Afterwards, push with: git push && git push --tags
 
 set -euo pipefail
+
+RELEASE_BRANCH="${RELEASE_BRANCH:-master}"
 
 if [ -z "${1:-}" ]; then
 	echo "Please provide a tag."
@@ -22,6 +26,12 @@ version="${tag#v}"
 
 if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
 	echo "Error: tag must be of the form v[X.Y.Z] (got '$tag')."
+	exit 1
+fi
+
+branch="$(git rev-parse --abbrev-ref HEAD)"
+if [ "$branch" != "$RELEASE_BRANCH" ]; then
+	echo "Error: must release from '$RELEASE_BRANCH' (on '$branch')."
 	exit 1
 fi
 
@@ -42,6 +52,16 @@ if [ "$(grep -c '^version: ' pubspec.yaml)" != 1 ]; then
 fi
 
 echo "Preparing $tag..."
+
+# A Flutter package needs flutter's analyzer and test runner.
+dart format --output=none --set-exit-if-changed .
+if grep -q '^    sdk: flutter' pubspec.yaml; then
+	flutter analyze
+	flutter test
+else
+	dart analyze --fatal-infos
+	dart test
+fi
 
 sed -i.bak "s/^version: .*/version: $version/" pubspec.yaml
 rm pubspec.yaml.bak
