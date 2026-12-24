@@ -5,6 +5,7 @@ pubspec.lock
 /doc/api/
 /internal
 /tool
+/.shared-files
 /.github
 /.vscode
 cliff.toml

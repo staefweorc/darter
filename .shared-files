@@ -1,0 +1,5 @@
+# Files copied from other repos, checked by tool/check-shared.sh.
+# Fields: source repo, kind, path there, path here.
+staefweorc/black-garden-ants file shared/check-shared.sh tool/check-shared.sh
+staefweorc/black-garden-ants file src/core/cliff.toml cliff.toml
+staefweorc/flutter-dep-template file release.sh release.sh
